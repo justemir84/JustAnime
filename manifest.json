@@ -1,7 +1,7 @@
 {
   "name": "Justanime",
-  "version": "1.0.0",
-  "description": "CizgiMax (cizgimax.online) - cizgi film ve anime dizileri; Turkce dublaj/altyazi, Dzen HLS ve dogrudan MP4 kaynaklari",
+  "version": "1.0.1",
+  "description": "CizgiMax (cizgimax.online) - cizgi film ve anime dizileri; Turkce dublaj/altyazi, Dzen HLS ve dogrudan MP4 kaynaklari; JustAnime, AniHub, Animexe ve Anizium anime saglayicilari",
   "scrapers": [
     {
       "id": "cizgimax",
@@ -22,6 +22,86 @@
         "tr"
       ],
       "logo": "https://www.google.com/s2/favicons?domain=cizgimax.online&sz=128"
+    },
+    {
+      "id": "justanime",
+      "name": "justanime",
+      "version": "1.0.1",
+      "description": "justanime anime bölümleri ve anime filmleri; 4K'ya kadar HLS, Türkçe altyazı",
+      "filename": "providers/justanime.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "hasSettings": false,
+      "formats": [
+        "m3u8"
+      ],
+      "contentLanguage": [
+        "tr"
+      ],
+      "logo": "https://www.google.com/s2/favicons?domain=anizume.com&sz=128"
+    },
+    {
+      "id": "anihub",
+      "name": "AniHub",
+      "version": "1.0.0",
+      "description": "AniHub.com.tr - anime bölümleri ve anime filmleri; 4K'ya kadar HLS (token), Türkçe altyazı",
+      "filename": "providers/anihub.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "hasSettings": false,
+      "formats": [
+        "m3u8"
+      ],
+      "contentLanguage": [
+        "tr"
+      ],
+      "logo": "https://www.google.com/s2/favicons?domain=anihub.com.tr&sz=128"
+    },
+    {
+      "id": "animexe",
+      "name": "Animexe",
+      "version": "1.0.0",
+      "description": "Animexe.com - anime bölümleri ve anime filmleri; 4K'ya kadar HLS (proxy), Türkçe altyazı/dublaj",
+      "filename": "providers/animexe.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "hasSettings": false,
+      "formats": [
+        "m3u8"
+      ],
+      "contentLanguage": [
+        "tr"
+      ],
+      "logo": "https://www.google.com/s2/favicons?domain=animexe.com&sz=128"
+    },
+    {
+      "id": "anizium",
+      "name": "Anizium",
+      "version": "1.0.0",
+      "description": "Anizium.co - anime bölümleri ve anime filmleri; 4K'ya kadar MP4, Türkçe dublaj ve altyazı",
+      "filename": "providers/anizium.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "hasSettings": false,
+      "formats": [
+        "mp4"
+      ],
+      "contentLanguage": [
+        "tr"
+      ],
+      "logo": "https://www.google.com/s2/favicons?domain=anizium.co&sz=128"
     }
   ]
 }
