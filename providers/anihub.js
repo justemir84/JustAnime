@@ -268,6 +268,40 @@
       });
   }
 
+  // Bolum listesi artik ayri ucta: /v1/animes/{animeObjectId}/episodes
+  // -> {episodes:[], groupSeasonData:{seasons:[{label,order,episodes:[...]}]}}
+  // (detay yaniti {anime, series} doner, episodes icermez — canlida dogrulandi)
+  function getEpisodes(animeId) {
+    var url = API + "/animes/" + encodeURIComponent(animeId) + "/episodes";
+    return fetchJson(url, { "User-Agent": UA, Referer: "https://anihub.com.tr/", Accept: "application/json" })
+      .then(function (d) {
+        if (!d || !d.success || !d.data) return null;
+        return d.data;
+      });
+  }
+
+  function episodesFromData(ed, seasonNum) {
+    if (!ed) return null;
+    if (Array.isArray(ed.episodes) && ed.episodes.length) return ed.episodes;
+    var gsd = ed.groupSeasonData;
+    if (gsd && Array.isArray(gsd.seasons)) {
+      var i, sn, m, labelNum, orderNum;
+      for (i = 0; i < gsd.seasons.length; i++) {
+        sn = gsd.seasons[i];
+        m = String(sn.label || "").match(/(\d+)/);
+        labelNum = m ? parseInt(m[1], 10) : 0;
+        orderNum = Number(sn.order) || labelNum;
+        if (seasonNum && (orderNum === Number(seasonNum) || labelNum === Number(seasonNum))) {
+          if (sn.episodes && sn.episodes.length) return sn.episodes;
+        }
+      }
+      for (i = 0; i < gsd.seasons.length; i++) {
+        if (gsd.seasons[i].episodes && gsd.seasons[i].episodes.length) return gsd.seasons[i].episodes;
+      }
+    }
+    return null;
+  }
+
   function getPlayback(episodeId) {
     var url = API + "/episodes/" + encodeURIComponent(episodeId) + "/playback";
     return fetchJson(url, { "User-Agent": UA, Referer: "https://anihub.com.tr/", Accept: "application/json" })
@@ -451,13 +485,24 @@
             });
           }
 
-          if (isTv && seasonSlug && seasonSlug !== detail.anime.slug) {
-            return getAnimeDetail(seasonSlug).then(function (seasonDetail) {
-              if (seasonDetail) return loadSeason(seasonDetail);
-              return loadSeason(detail);
+          function withEpisodes(baseDetail) {
+            var base = baseDetail || detail;
+            var animeObj = (base && base.anime) || detail.anime;
+            var aid = animeObj && animeObj.id;
+            if (!aid) return loadSeason(base);
+            return getEpisodes(aid).then(function (ed) {
+              var eps = episodesFromData(ed, isTv ? s : null);
+              if (eps) return loadSeason({ anime: animeObj, episodes: eps });
+              return loadSeason(base);
             });
           }
-          return loadSeason(detail);
+
+          if (isTv && seasonSlug && seasonSlug !== detail.anime.slug) {
+            return getAnimeDetail(seasonSlug).then(function (seasonDetail) {
+              return withEpisodes(seasonDetail || detail);
+            });
+          }
+          return withEpisodes(detail);
         });
       });
     }).catch(function (err) {
