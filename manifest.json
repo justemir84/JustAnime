@@ -1,6 +1,6 @@
 {
   "name": "Justanime",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "CizgiMax (cizgimax.online) - cizgi film ve anime dizileri; Turkce dublaj/altyazi, Dzen HLS ve dogrudan MP4 kaynaklari; JustAnime, AniHub, Animexe ve Anizium anime saglayicilari",
   "scrapers": [
     {
@@ -46,7 +46,7 @@
     {
       "id": "anihub",
       "name": "AniHub",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "AniHub.com.tr - anime bölümleri ve anime filmleri; 4K'ya kadar HLS (token), Türkçe altyazı",
       "filename": "providers/anihub.js",
       "supportedTypes": [
