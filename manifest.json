@@ -1,6 +1,6 @@
 {
   "name": "Justanime",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "CizgiMax (cizgimax.online) - cizgi film ve anime dizileri; Turkce dublaj/altyazi, Dzen HLS ve dogrudan MP4 kaynaklari; JustAnime, AniHub, Animexe, Anizium ve CizgiVeDizi saglayicilari",
   "scrapers": [
     {
@@ -106,7 +106,7 @@
     {
       "id": "cizgivedizi",
       "name": "CizgiVeDizi",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "cizgivedizi.net cizgi film ve animasyon dizileri; isimle eslesme (TMDB id yok), video_sources.php coklu sunucu (kanal) kaynaklari, imzali yetki bileti akisi.",
       "filename": "providers/cizgivedizi.js",
       "supportedTypes": [
