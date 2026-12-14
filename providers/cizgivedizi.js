@@ -151,7 +151,7 @@
         var alt = (d.alternative_titles && d.alternative_titles.results) || [];
         for (var i = 0; i < alt.length && out.length < 7; i++) {
           var t2 = alt[i] && alt[i].title;
-          if (t2 && out.indexOf(t2) === -1) out.push(t2);
+          if (t2 && cleanNoSpace(t2) && out.indexOf(t2) === -1) out.push(t2);
         }
         return out;
       });
@@ -209,6 +209,7 @@
     // tam eslesme (herhangi bir TMDB basligiyla)
     for (i = 0; i < titles.length; i++) {
       var want = cleanNoSpace(titles[i]);
+      if (!want) continue;
       for (j = 0; j < cands.length; j++) {
         if (cleanNoSpace(cands[j].title) === want) return cands[j];
       }
@@ -216,12 +217,14 @@
     // onek eslesmesi
     for (i = 0; i < titles.length; i++) {
       var w2 = cleanNoSpace(titles[i]);
+      if (!w2) continue;
       for (j = 0; j < cands.length; j++) {
         var c = cleanNoSpace(cands[j].title);
         if (c && (c.indexOf(w2) === 0 || w2.indexOf(c) === 0)) return cands[j];
       }
     }
-    return cands[0];
+    // Ilk adaya dusme YOK: alakasiz diziyle eslesmektense bos don (yanlis icerik riski).
+    return null;
   }
 
   function searchSite(query) {
