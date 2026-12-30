@@ -24,6 +24,27 @@
       "logo": "https://www.google.com/s2/favicons?domain=cizgimax.online&sz=128"
     },
     {
+      "id": "cizgifilmarsivi",
+      "name": "CizgiFilmArsivi",
+      "version": "1.0.0",
+      "description": "turkcecizgifilmarsivi.online - Turkce dublaj/altyazili cizgi film ve dizileri; VidMoly/StreamRuby/Filemoon/OK.ru/Pixeldrain/Dzen kaynaklari (IMDb id ile kesin eslesme, baslik+yil yedegi)",
+      "filename": "providers/cizgifilmarsivi.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "hasSettings": false,
+      "formats": [
+        "m3u8",
+        "mp4"
+      ],
+      "contentLanguage": [
+        "tr"
+      ],
+      "logo": "https://www.google.com/s2/favicons?domain=turkcecizgifilmarsivi.online&sz=128"
+    },
+    {
       "id": "justanime",
       "name": "justanime",
       "version": "1.0.1",
