@@ -1,19 +1,3 @@
-/**
- * anizium - Anizium (anizium.co) provider for Nuvio
- *
- * Akis:
- *   TMDB id -> TMDB basligi (tr) + alternatifler + yil
- *   -> API /page/search?value=  (XOR Cf-Control basligi)
- *   -> /anime/source?id=&site=main&plan=&season=&episode=&server=1
- *   -> groups (ses grubu) + items (480p-2160p MP4) + subtitles (VTT)
- *
- * Notlar:
- * - API sorgulari XOR tabanli "Cf-Control" basligi ve CLIENT_KEY ile calisir.
- * - Kaynak ucretli/tekil fark etmeksizin guest token ile acilir.
- * - Video sunucusu Referer: https://x.anizium.co/ gerektirir.
- * - Gruplar ses grubudur: original (Japonca), trdub (Turkce), endub (Ingilizce).
- * - Hermes uyumlu: async/await yok, yalnizca Promise zinciri.
- */
 (function () {
   "use strict";
 
@@ -41,7 +25,17 @@
 
   function getSourceToken(settings) {
     var s = getSettings(settings);
-    return s.sourceToken || SOURCE_TOKEN;
+    return s.sourceToken || "";
+  }
+
+  function getSessionSettings(settings) {
+    var s = getSettings(settings);
+    return {
+      session: String(s.userSession || ""),
+      profile: String(s.userProfile || ""),
+      userId: String(s.userId || ""),
+      tokenOverride: String(s.sourceToken || "")
+    };
   }
 
   function fetchText(url, headers) {
@@ -135,6 +129,37 @@
       "site": "main",
       "Accept": "application/json"
     };
+  }
+
+  // Embed sayfasindaki XOR'lu config cozumleme (datasDecrypt esdegeri):
+  // favicon e= anahtari (CLIENT_KEY) ile hex metin XOR'lanir -> JSON
+  // {TOKEN, API_HOST, ...}. Token her yuklemede degisir; statik token olu.
+  function xorDecodeHex(hex, key) {
+    var out = "";
+    var kb = [];
+    for (var j = 0; j < String(key).length; j++) kb.push(String(key).charCodeAt(j));
+    for (var i = 0; i + 1 < String(hex).length; i += 2) {
+      var byte = parseInt(String(hex).substr(i, 2), 16) ^ kb[(i / 2) % kb.length];
+      out += String.fromCharCode(byte);
+    }
+    return out;
+  }
+
+  function fetchEmbedConfig(sess) {
+    var embedUrl = ADMIN + "/embed?u=" + encodeURIComponent(sess.userId || "undefined") +
+      "&site=main&lang=tr&id=0&plan=undefined&server=1&skin=art" +
+      "&session=" + encodeURIComponent(sess.session || "") +
+      "&profile=" + encodeURIComponent(sess.profile || "");
+    return fetchText(embedUrl, { "User-Agent": UA, Referer: BASE + "/" }).then(function (html) {
+      if (!html) return null;
+      var keyM = String(html).match(/\be="([^"]+)"/);
+      var hexM = String(html).match(/_ = "([0-9a-fA-F]+)"/);
+      if (!keyM || !hexM) return null;
+      var decoded;
+      try { decoded = JSON.parse(xorDecodeHex(hexM[1], keyM[1])); } catch (e) { return null; }
+      if (!decoded || !decoded.TOKEN) return null;
+      return { token: String(decoded.TOKEN), apiHost: String(decoded.API_HOST || API).replace(/\/+$/, "") };
+    }).then(null, function () { return null; });
   }
 
   // ------------------------------------------------------------------ TMDB
@@ -273,19 +298,30 @@
 
   // --------------------------------------------------------------- sources
 
-  function fetchSource(id, isTv, s, e, token) {
-    var url = API + "/anime/source?id=" + encodeURIComponent(id) +
-      "&site=main&plan=" +
-      (isTv ? "&season=" + s + "&episode=" + e : "") +
-      "&server=1";
-    return fetchText(url, {
-      "User-Agent": UA,
-      "Cf-Control": token,
-      "language": "tr",
-      "user": ""
-    }).then(function (txt) {
-      if (!txt) return null;
-      try { return JSON.parse(txt); } catch (e) { return null; }
+  function fetchSource(id, isTv, s, e, sess) {
+    function call(apiBase, token) {
+      var url = apiBase + "/anime/source?id=" + encodeURIComponent(id) +
+        "&site=main&plan=" +
+        (isTv ? "&season=" + s + "&episode=" + e : "") +
+        "&server=1";
+      return fetchText(url, {
+        "User-Agent": UA,
+        "Cf-Control": token,
+        "language": "tr",
+        "user": sess.userId || "",
+        "user-session": sess.session || "",
+        "user-profile": sess.profile || ""
+      }).then(function (txt) {
+        if (!txt) return null;
+        try { return JSON.parse(txt); } catch (e2) { return null; }
+      });
+    }
+    if (sess.tokenOverride) {
+      return call(API, sess.tokenOverride);
+    }
+    return fetchEmbedConfig(sess).then(function (cfg) {
+      if (cfg && cfg.token) return call(cfg.apiHost || API, cfg.token);
+      return call(API, SOURCE_TOKEN);
     });
   }
 
@@ -362,7 +398,7 @@
     var s = parseInt(season, 10) || 1;
     var e = parseInt(episode, 10) || 1;
     var apiKey = getTmdbKey(settings);
-    var sourceToken = getSourceToken(settings);
+    var sess = getSessionSettings(settings);
 
     return tmdbInfo(tmdbId, isTv, apiKey).then(function (info) {
       if (!info || !info.title) {
@@ -386,9 +422,11 @@
         if (isTv) display += " S" + s + "E" + e;
         console.log(tag + " Kaynak: " + id + " (" + target.type + ")");
 
-        return fetchSource(id, isTv, s, e, sourceToken).then(function (data) {
+        return fetchSource(id, isTv, s, e, sess).then(function (data) {
           if (!data || !data.success) {
-            console.log(tag + " Kaynak yanitisi gecersiz");
+            var msg = (data && (data.msg || data.message)) || "gecersiz yanit";
+            console.log(tag + " Kaynak yanitisi gecersiz: " + msg +
+              (sess.session ? "" : " (oturum gerekli: ayarlardan userSession girin)"));
             return [];
           }
           var streams = buildStreams(data, display, id);
@@ -403,7 +441,30 @@
   }
 
   function onSettings() {
-    return [];
+    return [
+      { type: "header", label: "Anizium" },
+      {
+        type: "text",
+        key: "userSession",
+        label: "User session token",
+        placeholder: "user_session",
+        description: "Zorunlu: anizium.co'ya giris yapip tarayici konsolunda localStorage.getItem('user_session') degerini buraya yapistirin. Bos birakilirsa kaynak alinamaz (site artik giris istiyor)."
+      },
+      {
+        type: "text",
+        key: "userProfile",
+        label: "User profile ID (optional)",
+        placeholder: "user_profile",
+        description: "localStorage.getItem('user_profile') degeri (varsa)."
+      },
+      {
+        type: "text",
+        key: "userId",
+        label: "User ID (optional)",
+        placeholder: "user id",
+        description: "Hesap kullanici ID'niz (varsa; genelde bos birakilabilir)."
+      }
+    ];
   }
 
   if (typeof module !== "undefined" && module.exports) {
