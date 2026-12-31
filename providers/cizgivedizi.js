@@ -1,29 +1,9 @@
-/**
- * cizgivedizi - Çizgi ve Dizi (cizgivedizi.net) provider for Nuvio
- *
- * Akis:
- *   TMDB id -> TMDB basliklari (tr + orijinal + alternatifler)
- *   -> site aramasi /?s= (dizi kartlari; sitede TMDB/IMDb id yok, eslesme isimle)
- *   -> dizi sayfasi bolum linkleri (metinde "S. Sezon E. Bolum" etiketi)
- *   -> bolum sayfasi: __diziid + __cvdVideoEpisodeKey
- *   -> GET /diziyeni/video_sources.php?s=<diziid>&b=<epkey>
- *      -> sources[] (kanal/sunucu basina embed: /diziyeni/player.php?k=...)
- *   -> embed sayfasi: cvdBridgeKey -> GET video.cizgivedizi.net/yetki.php?k=...
- *      -> X-CVD-Video-URL header'i (opak bilet yolu) -> gercek video URL'i
- *
- * Notlar:
- * - Eslesme yalnizca isimle yapilir (site TMDB/IMDb id'si yayinlamaz);
- *   once tam eslesme, sonra onek, en son ilk aday alinir.
- * - Tum sunucu kaynaklari (Cartoon Network, Max vb.) ayri stream olarak doner.
- * - yetki.php gate'i tarayici disi istemcilere 403 donebiliyor (Node/curl'de
- *   dogrulandi); uygulama ici fetch gecerse akis uctan uca calisir.
- * - Hermes uyumlu: async/await yok, yalnizca Promise zinciri.
- */
 (function () {
   "use strict";
 
-  var BASE = "https://cizgivedizi.net";
-  var VIDEO_ORIGIN = "https://video.cizgivedizi.net";
+  var BASE = "https://cizgivedizi.org";
+  var VIDEO_ORIGIN = "https://video.cizgivedizi.org";
+  var VIDEO_ORIGIN_OLD = "https://video.cizgivedizi.net";
   var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
   var TMDB_API_KEY_FALLBACK = "439c478a771f35c05022f9feabcca01c";
   var TIMEOUT = 15000;
@@ -169,11 +149,18 @@
 
   // ------------------------------------------------------------------ arama
 
+  function slugTitle(url) {
+    var parts = String(url || "").replace(/\/$/, "").split("/");
+    var slug = "";
+    try { slug = decodeURIComponent(parts[parts.length - 1] || ""); } catch (e) { slug = parts[parts.length - 1] || ""; }
+    return slug.replace(/[_-]+/g, " ").replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ ]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   function seriesCandidates(html) {
     var out = [];
     var seen = {};
-    // 1) JSON-LD ListItem girisleri (url + name)
-    var reJ = /"url"\s*:\s*"(https:\/\/cizgivedizi\.net\/dizi\/[^"]+)"/g;
+    // 1) JSON-LD ListItem girisleri (url + name; host bagimsiz)
+    var reJ = /"url"\s*:\s*"(https?:\/\/[^"]+\/dizi\/[^"]+)"/g;
     var m;
     while ((m = reJ.exec(html)) !== null) {
       var nm = html.slice(m.index, m.index + 300).match(/"name"\s*:\s*"([^"]+)"/);
@@ -181,19 +168,20 @@
       var ser = seriesLevel(u);
       if (ser && !seen[ser]) {
         seen[ser] = 1;
-        out.push({ url: ser, title: nm ? decodeEntities(nm[1]) : ser });
+        out.push({ url: ser, title: nm ? decodeEntities(nm[1]) : slugTitle(ser), slug: slugTitle(ser) });
       }
     }
-    // 2) Anchor kartlari (dizi seviyesi: /dizi/<kod>/<slug>)
+    // 2) Anchor kartlari (dizi seviyesi: /dizi/<kod>/<slug>). Kart metni cogunlukla
+    // "Bölümler"/"İzlemeye Başla" gibi jenerik oldugu icin slug basligina duser.
     var reA = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     while ((m = reA.exec(html)) !== null) {
       var href = resolveUrl(BASE + "/", decodeEntities(m[1]));
       var lvl = seriesLevel(href);
       if (!lvl || seen[lvl]) continue;
       var txt = stripTags(m[2]);
-      if (!txt) continue;
+      var generic = !txt || /^(bölümler|izlemeye başla|izle|detaylar?|hepsini gör)$/i.test(txt);
       seen[lvl] = 1;
-      out.push({ url: lvl, title: txt });
+      out.push({ url: lvl, title: generic ? slugTitle(lvl) : txt, slug: slugTitle(lvl) });
     }
     return out;
   }
@@ -206,12 +194,18 @@
   function pickSeries(cands, titles) {
     if (!cands.length) return null;
     var i, j;
-    // tam eslesme (herhangi bir TMDB basligiyla)
+    function names(cand) {
+      return [cand.title, cand.slug].filter(function (t) { return !!t; });
+    }
+    // tam eslesme (baslik veya slug'dan turetilen baslik)
     for (i = 0; i < titles.length; i++) {
       var want = cleanNoSpace(titles[i]);
       if (!want) continue;
       for (j = 0; j < cands.length; j++) {
-        if (cleanNoSpace(cands[j].title) === want) return cands[j];
+        var ns = names(cands[j]);
+        for (var k = 0; k < ns.length; k++) {
+          if (cleanNoSpace(ns[k]) === want) return cands[j];
+        }
       }
     }
     // onek eslesmesi
@@ -219,8 +213,11 @@
       var w2 = cleanNoSpace(titles[i]);
       if (!w2) continue;
       for (j = 0; j < cands.length; j++) {
-        var c = cleanNoSpace(cands[j].title);
-        if (c && (c.indexOf(w2) === 0 || w2.indexOf(c) === 0)) return cands[j];
+        var ns2 = names(cands[j]);
+        for (var k2 = 0; k2 < ns2.length; k2++) {
+          var c = cleanNoSpace(ns2[k2]);
+          if (c && (c.indexOf(w2) === 0 || w2.indexOf(c) === 0)) return cands[j];
+        }
       }
     }
     // Ilk adaya dusme YOK: alakasiz diziyle eslesmektense bos don (yanlis icerik riski).
@@ -255,12 +252,14 @@
       var season = sm ? parseInt(sm[1], 10) : null;
       var episode = sm ? parseInt(sm[2], 10) : null;
       if (season === null) {
-        // fallback: URL'deki bolum anahtari (tek sayi = global bolum no; S1 varsayilir)
+        // fallback: eski format URL anahtari "<sezon>-<bolum>" ise kullan;
+        // yeni formatta ilk parca sezon no, bolum no metinden okunamadiysa atla
+        // (yanlis bolum donmektense hic donme).
         var key = rest.split("/")[0];
-        var km = key.match(/^(\d+)(?:-(\d+))?$/);
+        var km = key.match(/^(\d+)-(\d+)$/);
         if (km) {
-          season = 1;
-          episode = parseInt(km[1], 10);
+          season = parseInt(km[1], 10);
+          episode = parseInt(km[2], 10);
         } else {
           continue;
         }
@@ -279,25 +278,33 @@
       if (!html) return null;
       var bk = (html.match(/const cvdBridgeKey\s*=\s*"([^"]+)"/) || [])[1] || "";
       if (!bk) return null;
-      var authUrl = VIDEO_ORIGIN + "/yetki.php?k=" + encodeURIComponent(bk);
-      return fetchRaw(authUrl, {
-        "User-Agent": UA,
-        "Referer": embedUrl,
-        "Origin": BASE,
-        "Accept": "*/*",
-        "Sec-Fetch-Dest": "empty",
-        "Sec-Fetch-Mode": "cors",
-        "Sec-Fetch-Site": "same-site"
-      }).then(function (res) {
-        if (!res || !res.ok) return null;
-        var opaque = "";
-        try { opaque = res.headers.get("X-CVD-Video-URL") || ""; } catch (e) {}
-        if (!/^\/[A-Za-z0-9_-]{43}$/.test(opaque)) return null;
-        var ch = cookieHeader();
-        var headers = { "User-Agent": UA, "Referer": embedUrl };
-        if (ch) headers["Cookie"] = ch;
-        return { url: VIDEO_ORIGIN + opaque, headers: headers };
+      var origins = [VIDEO_ORIGIN, VIDEO_ORIGIN_OLD];
+      var chain = Promise.resolve(null);
+      origins.forEach(function (origin) {
+        chain = chain.then(function (found) {
+          if (found) return found;
+          var authUrl = origin + "/yetki.php?k=" + encodeURIComponent(bk);
+          return fetchRaw(authUrl, {
+            "User-Agent": UA,
+            "Referer": embedUrl,
+            "Origin": BASE,
+            "Accept": "*/*",
+            "Sec-Fetch-Dest": "empty",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Site": "same-site"
+          }).then(function (res) {
+            if (!res || !res.ok) return null;
+            var opaque = "";
+            try { opaque = res.headers.get("X-CVD-Video-URL") || ""; } catch (e) {}
+            if (!/^\/[A-Za-z0-9_-]{43}$/.test(opaque)) return null;
+            var ch = cookieHeader();
+            var headers = { "User-Agent": UA, "Referer": embedUrl };
+            if (ch) headers["Cookie"] = ch;
+            return { url: origin + opaque, headers: headers };
+          });
+        });
       });
+      return chain;
     });
   }
 
